@@ -167,6 +167,8 @@
     let indexHoverOpen = false;
     let indexHoverCloseTimer = null;
     const indexNav = shell.querySelector(".library-index");
+    const indexLabel = indexNav?.querySelector(".library-index-label");
+    const defaultLabel = indexLabel?.textContent;
     const libraryPane = shell.querySelector(".library-pane");
     let readingContext = libraryPane?.querySelector(".library-reading-context");
 
@@ -311,7 +313,7 @@
 
     function syncIndexVisibility() {
       if (!split) return;
-      if (isMobileLayout()) {
+      if (isMobileLayout() || split.classList.contains("is-browsing")) {
         split.classList.remove("is-index-collapsed", "is-index-overlay-open", "is-index-unpinned");
         syncIndexControls();
         syncReadingContext();
@@ -622,6 +624,11 @@
       if (panelById.has(requestedId)) {
         return { panelId: requestedId, anchorId: null, indexId: requestedId };
       }
+      const alias = panels.find(panel => panel.dataset.record === requestedId);
+      if (alias) {
+        const panelId = alias.dataset.panelId;
+        return { panelId, indexId: panelId, anchorId: null, recordLink: true };
+      }
       let group = null;
       try {
         group = shell.querySelector(
@@ -681,7 +688,27 @@
       return indexItems[0]?.getAttribute("data-panel-id") || null;
     }
 
-    function showOverview() {
+    let browsing = false;
+    function setBrowsing(browse) {
+      if (browsing === browse) return;
+      browsing = browse;
+      split.classList.toggle("is-browsing", browse);
+      // The full catalogue links straight to articles. Inside the reader
+      // the same links stay local, including when opened in another tab.
+      for (const item of indexItems) {
+        const id = item.dataset.panelId;
+        const link = panelById.get(id)?.querySelector(".article-permalink");
+        if (link) item.href = browse ? link.href : "#" + id;
+      }
+      const label = browse ? "All notes" : defaultLabel;
+      if (indexLabel && label) {
+        indexLabel.textContent = label;
+        indexNav.setAttribute("aria-label", label);
+      }
+    }
+
+    function showOverview(browseRow = null) {
+      setBrowsing(Boolean(browseRow));
       activeIndexId = null;
       if (!indexPinned) {
         indexHoverOpen = false;
@@ -693,17 +720,42 @@
       if (overview) overview.hidden = false;
       if (split) split.classList.remove("is-detail-open");
       document.title = routeTitle;
-      setIndexHighlight(null);
+      setIndexHighlight(browseRow?.dataset.panelId ?? null);
       clearInarticleToc();
       unbindPanelScrollSpy();
       syncBackButton();
       syncIndexVisibility();
-      updateHash(null);
+      if (browseRow) {
+        // A return link selects a catalogue row, never the essay or its outline.
+        browseRow.focus({ preventScroll: true });
+        browseRow.scrollIntoView({ block: "center" });
+      } else {
+        updateHash(null);
+      }
+    }
+
+    function currentIndexTrigger() {
+      // Linked records can lack a matching catalogue row.
+      return indexItems.find(item => item.dataset.panelId === activeIndexId) || indexItems[0];
+    }
+
+    function returnToIndex() {
+      const trigger = currentIndexTrigger();
+      if (trigger && !isMobileLayout()) {
+        activate(trigger.dataset.panelId);
+        showIndexDrawer();
+      } else {
+        showOverview();
+        if (trigger) setIndexHighlight(trigger.dataset.panelId);
+      }
+      trigger?.focus();
     }
 
     function showPanel(target) {
       const panel = panelById.get(target.panelId);
       if (!panel) return;
+      setBrowsing(false);
+      panel.classList.toggle("is-record-link", Boolean(target.recordLink));
       activeIndexId = target.indexId;
       panels.forEach((entry) => {
         const open = entry.getAttribute("data-panel-id") === target.panelId;
@@ -731,7 +783,7 @@
       scrollActiveIndexIntoView(target.indexId);
       syncBackButton();
       syncIndexVisibility();
-      updateHash(target.indexId);
+      if (!target.recordLink && !target.anchorId) updateHash(target.indexId);
       bindPanelScrollSpy();
       if (scroller && !target.anchorId) scroller.scrollTop = 0;
       if (target.anchorId) scrollToAnchor(panel, target.anchorId);
@@ -755,16 +807,22 @@
     function applyHash() {
       const hashId = decodeURIComponent(window.location.hash.slice(1));
       if (hashId) {
+        const browseRow = hashId.startsWith("browse-") && indexItems.find(item => item.id === hashId);
+        if (browseRow) {
+          showOverview(browseRow);
+          return;
+        }
         const resolved = resolveTarget(hashId);
         if (resolved) {
           const panel = panelById.get(resolved.panelId);
           if (
+            activeIndexId === resolved.indexId && !resolved.anchorId &&
             panel &&
             panel.classList.contains("is-active") &&
             !panel.hidden &&
             split?.classList.contains("is-detail-open")
           ) {
-            activeIndexId = resolved.indexId;
+            panel.classList.toggle("is-record-link", Boolean(resolved.recordLink));
             setIndexHighlight(resolved.indexId);
             syncBackButton();
             syncIndexVisibility();
@@ -789,15 +847,16 @@
     indexItems.forEach((item) => {
       const panelId = item.getAttribute("data-panel-id");
       item.addEventListener("click", (event) => {
+        if (browsing || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
         event.preventDefault();
         event.stopPropagation();
         activate(panelId);
       });
       item.addEventListener("keydown", (event) => {
-        if (event.key === "Enter" || event.key === " ") {
+        if (event.key === " ") {
           event.preventDefault();
           event.stopPropagation();
-          activate(panelId);
+          item.click();
         }
       });
     });
@@ -806,10 +865,10 @@
       backBtn.addEventListener("click", (event) => {
         event.preventDefault();
         if (standaloneArticle) {
-          window.location.assign(`${siteBasePrefix()}/notes/`);
+          window.location.assign(shell.querySelector(".library-strip a").href);
           return;
         }
-        showOverview();
+        returnToIndex();
       });
     }
 
@@ -874,7 +933,7 @@
     shell.addEventListener("click", (event) => {
       if (event.target.closest("[data-library-back]")) {
         event.preventDefault();
-        showOverview();
+        returnToIndex();
         return;
       }
       const link = event.target.closest(".note-body a[href^='#']");
@@ -1049,6 +1108,74 @@
   function initSearchResultBadges() {
     const mount = document.querySelector(".header-search #search");
     if (!mount) return;
+    const search = mount.closest(".header-search");
+    const compact = window.matchMedia("(max-width: 48rem)");
+
+    // Pagefind owns the query and result nodes. Dismiss the overlay without
+    // clearing the query or losing focus when a result becomes hidden.
+    const reopen = () => search.removeAttribute("data-dismissed");
+    const dismiss = () => search.setAttribute("data-dismissed", "");
+    function closeSearch(restoreFocus) {
+      const input = mount.querySelector(".pagefind-ui__search-input");
+      if (restoreFocus) input?.focus({ preventScroll: true });
+      else input?.blur(); // Dismiss the on-screen keyboard on touch.
+      dismiss();
+    }
+    search.querySelector(".header-search-close").addEventListener("click", event => {
+      closeSearch(event.detail === 0);
+    });
+    const dismissOutside = (event) => {
+      if (!search.contains(event.target)) dismiss();
+    };
+    document.addEventListener("pointerdown", dismissOutside);
+    document.addEventListener("focusin", dismissOutside);
+    mount.addEventListener("input", reopen);
+    mount.addEventListener("focusin", reopen);
+    mount.addEventListener("click", event => {
+      // Pagefind hides its Clear button when it empties the query. Keep
+      // the field focused so clearing is distinct from closing the search.
+      if (event.target.closest(".pagefind-ui__search-clear")) {
+        mount.querySelector(".pagefind-ui__search-input")?.focus({ preventScroll: true });
+      }
+      if (event.target.closest("a.pagefind-ui__result-link")) dismiss();
+      else reopen();
+    });
+    // Capture before Pagefind clears and blurs its input on Escape.
+    search.addEventListener("keydown", (event) => {
+      if (event.isComposing) return;
+      const input = mount.querySelector(".pagefind-ui__search-input");
+      if (!input) return;
+      if (event.key === "Escape" && (compact.matches ||
+          mount.querySelector(".pagefind-ui__drawer")?.getClientRects().length)) {
+        event.preventDefault();
+        event.stopPropagation();
+        closeSearch(true);
+      } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+        const down = event.key === "ArrowDown";
+        if (event.target === input && !down) return;
+        if (event.target === input) reopen();
+        // Pagefind replaces results as the query changes. Use the visible
+        // links in current reading order, including section links.
+        const links = Array.from(mount.querySelectorAll(".pagefind-ui__drawer .pagefind-ui__result-link"))
+          .filter(link => link.getClientRects().length);
+        const index = links.indexOf(event.target);
+        if (event.target !== input && index === -1) return;
+        const next = down ? links[index + 1] : links[index - 1] || input;
+        if (!next) return;
+        event.preventDefault();
+        next.focus();
+      }
+    }, { capture: true });
+
+    // On narrow WebKit, blur collapses the drawer between mousedown and
+    // click. Keep focus inside until the native link or button activates.
+    search.addEventListener("mousedown", (event) => {
+      if (event.button === 0 && event.target instanceof Element &&
+          event.target.closest("a, button") && search.matches(":focus-within") && compact.matches) {
+        event.preventDefault();
+      }
+    });
 
     let observer = null;
     let scheduled = false;

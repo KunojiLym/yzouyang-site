@@ -14,7 +14,17 @@ test.describe("permanent article pages", () => {
     await page.reload();
     await expect(panel).toBeVisible();
     await page.getByRole("link", { name: "All notes", exact: true }).last().click();
-    await expect(page).toHaveURL(/\/notes\/(?:#.*)?$/);
+    await expect(page).toHaveURL("/notes/#browse-NOTE-2026-005");
+    const origin = libraryIndexPanel(page, "NOTE-2026-005");
+    await expect(origin).toBeFocused();
+    await expect(origin).toBeInViewport();
+    await expect(origin).toHaveAttribute("aria-current", "location");
+    const next = libraryIndexPanel(page, "NOTE-2026-006-2");
+    await expect(next).toHaveAttribute("href", /\/notes\/note-2026-006-2\/$/);
+    await next.press("Enter");
+    await expect(page).toHaveURL("/notes/note-2026-006-2/");
+    await page.goBack();
+    await expect(origin).toBeFocused();
     await page.goBack();
     await expect(page).toHaveURL(new RegExp(`${articlePath}$`));
     await expect(panel).toBeVisible();
@@ -22,7 +32,7 @@ test.describe("permanent article pages", () => {
 
   test("legacy library links open the matching independent article by keyboard", async ({ page }) => {
     await page.goto("/notes/#NOTE-2026-005");
-    await page.getByRole("link", { name: /^Open article: The AI Disruption Part 1/ }).press("Enter");
+    await page.getByRole("link", { name: /^Permalink to The AI Disruption Part 1/ }).press("Enter");
     await expect(page).toHaveURL(new RegExp(`${articlePath}$`));
     await expect(page.locator('.library-panel[data-panel-id="NOTE-2026-005"]')).toBeVisible();
     await expect(page.locator('meta[property="og:type"]')).toHaveAttribute("content", "article");
@@ -477,18 +487,18 @@ test.describe("library shell", () => {
     await page.goto("/systems/");
     await expect(page.locator(".library-shell")).toBeVisible();
     await expect(page.locator(".library-index-list")).toBeVisible();
-    await libraryIndexPanel(
-      page,
-      "prudential-singapore-senior-data-engineer-solutioning-architecture"
-    ).click();
-    await expect(
-      page.locator(
-        '.library-panel[data-panel-id="prudential-singapore-senior-data-engineer-solutioning-architecture"].is-active'
-      )
-    ).toBeVisible();
+    const id = "prudential-singapore-senior-data-engineer-solutioning-architecture";
+    const row = libraryIndexPanel(page, id);
+    const enterprise = page.locator(`.library-panel[data-panel-id="${id}"].is-active`);
+    await row.click();
+    await expect(enterprise).toBeVisible();
     await page.goto("/systems/#SYS-01", { waitUntil: "load" });
-    await expect(page.locator('.library-panel[data-record="SYS-01"].is-active')).toBeVisible();
+    await expect(enterprise).toHaveAttribute("data-record", "SYS-01");
+    await expect(row).toHaveAttribute("aria-current", "location");
     await expect(page.locator(".library-panel.is-active .record-impact")).toBeVisible();
+    await page.getByRole("button", { name: "Back to index", exact: true }).click();
+    await expect(row).toBeFocused();
+    await expect(enterprise.locator(".library-panel-title")).toBeInViewport();
     await page.goto("/systems/#NOTE-2026-005", { waitUntil: "load" });
     await expect(page.locator('.library-panel[data-record="NOTE-2026-005"].is-active')).toBeVisible();
     await expect(page.locator(".library-panel.is-active .map-record-read")).toContainText("Read note");
@@ -527,6 +537,45 @@ test.describe("library shell", () => {
     await expect(active.locator(".library-panel-title")).toBeVisible();
     await expect(active.locator(".library-panel-body")).toBeVisible();
     await context.close();
+  });
+
+  test("short viewports expose bookmarked prose above the footer", async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const target = "#NOTE-2025-013-3-a-major-caveats";
+    // A nonzero bounding box alone doesn't detect a reader covered by the footer.
+    function centerExposed(el) {
+      const { x, y, width, height } = el.getBoundingClientRect();
+      return el.contains(document.elementFromPoint(x + width / 2, y + height / 2));
+    }
+    await page.addInitScript(() => {
+      localStorage.setItem("yz-reading-size", new URLSearchParams(location.search).get("size"));
+    });
+    for (const [width, height, size] of [
+      [320, 256, "standard"],
+      [844, 390, "standard"],
+      [844, 390, "xlarge"],
+      [320, 256, "xlarge"],
+    ]) {
+      await page.setViewportSize({ width, height });
+      await page.goto(`/notes/?width=${width}&size=${size}` + target);
+      if (size === "xlarge") await expect(page.locator("html")).toHaveAttribute("data-reading-size", size);
+      const label = `${width}×${height} ${size}`;
+      if (width === 320) {
+        // A section jump can scroll the header vertically on short screens.
+        const brand = await page.locator(".site-header .brand").boundingBox();
+        const search = await page.locator(".header-search").boundingBox();
+        const button = await page.locator(".nav-menu > summary").boundingBox();
+        expect(brand.x + brand.width, label).toBeLessThanOrEqual(search.x);
+        expect(button.x + button.width, label).toBeLessThanOrEqual(width);
+        expect(Math.abs(button.y - search.y), label).toBeLessThan(2);
+      }
+      await expect.poll(() => page.locator(target).evaluate(centerExposed), label).toBe(true);
+      await expect.poll(() => page.locator(".library-split").evaluate(el => el.scrollTop), label).toBe(0);
+      expect(await page.locator(".library-panels").evaluate(el => el.clientHeight), label).toBeGreaterThan(86);
+      const paragraph = page.locator(target + " + p");
+      await paragraph.evaluate(el => el.scrollIntoView({ block: "center" }));
+      await expect.poll(() => paragraph.evaluate(centerExposed), label).toBe(true);
+    }
   });
 
   test("notes deep link scrolls catalogue index to active article", async ({
@@ -590,6 +639,15 @@ test.describe("library shell", () => {
     await expect(page.locator(".library-index-list")).toBeHidden();
     await page.locator(".library-back").click();
     await expect(page.locator(".library-index-list")).toBeVisible();
+
+    await page.goto("/systems/#SYS-01");
+    const back = page.getByRole("button", { name: "Back to index", exact: true });
+    await expect(back).toHaveCount(1);
+    await back.press("Enter");
+    const row = libraryIndexPanel(page, "prudential-singapore-senior-data-engineer-solutioning-architecture");
+    await expect(row).toBeFocused();
+    await expect(row).toBeInViewport();
+    await expect(row).toHaveAttribute("aria-current", "location");
   });
 
   test("notes index starts collapsed and Escape dismisses overlay", async ({ page, context }) => {
@@ -617,6 +675,45 @@ test.describe("library shell", () => {
 });
 
 test.describe("search", () => {
+  test("mobile search owns the header until closed in both themes", async ({ page }) => {
+    test.skip(test.info().project.name !== "mobile", "touch header");
+    await page.goto("/");
+    const input = page.locator("#pagefind-search-input");
+    const close = page.getByRole("button", { name: "Close search" });
+    const clear = page.getByRole("button", { name: "Clear", exact: true });
+    const drawer = page.locator(".pagefind-ui__drawer");
+    const first = drawer.locator(".pagefind-ui__result-link").first();
+    const controls = page.locator(".site-header .brand, .site-header [data-theme-toggle], .site-header .nav-menu");
+    for (const [width, theme] of [[390, "dark"], [320, "light"]]) {
+      await page.setViewportSize({ width, height: 844 });
+      if (theme === "light") await page.locator(".site-header [data-theme-toggle]").tap();
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+      const query = theme === "dark" ? "Databricks" : "FinOps";
+      await input.tap();
+      await input.fill(query);
+      await expect(first).toBeVisible();
+      for (const control of await controls.all()) await expect(control).toBeHidden();
+      for (const target of [input, close, clear, drawer]) {
+        await expect(target).toBeInViewport({ ratio: 0.99 });
+      }
+      await input.press("ArrowDown");
+      await expect(first).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(input).toBeFocused();
+      await expect(drawer).toBeHidden();
+      await expect(close).toBeHidden();
+      await input.tap();
+      await expect(input).toHaveValue(query);
+      await clear.tap();
+      await expect(input).toHaveValue("");
+      await expect(input).toBeFocused();
+      await close.tap();
+      await expect(close).toBeHidden();
+      await expect(drawer).toBeHidden();
+      for (const control of await controls.all()) await expect(control).toBeVisible();
+    }
+  });
+
   test("header Pagefind on systems returns catalogue hits", async ({ page }) => {
     test.skip(test.info().project.name === "mobile", "desktop search coverage enough");
     await page.goto("/systems/");
@@ -888,7 +985,7 @@ test.describe("library boot CLS", () => {
       const hash = new URL(item.path, "http://localhost").hash.slice(1);
       if (hash) {
         await page
-          .locator(`.library-panel[data-panel-id="${hash}"].is-active`)
+          .locator(`.library-panel[${hash.startsWith("SYS-") ? "data-record" : "data-panel-id"}="${hash}"].is-active`)
           .waitFor({ state: "visible", timeout: 8000 });
       }
       await page.evaluate(() => document.fonts.ready);

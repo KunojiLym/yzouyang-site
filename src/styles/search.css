@@ -17,7 +17,7 @@
   padding-left: 0;
 
   --pagefind-ui-scale: 0.92;
-  --pagefind-ui-primary: var(--accent);
+  --pagefind-ui-primary: var(--accent-text);
   --pagefind-ui-text: var(--text-default);
   --pagefind-ui-background: var(--search-surface);
   --pagefind-ui-border: var(--line-soft);
@@ -57,7 +57,7 @@
 }
 
 #search .pagefind-ui__drawer {
-  background: var(--search-surface) !important;
+  background: var(--bg-deep) !important;
   border: 1px solid var(--line-soft);
   border-radius: var(--radius-lg);
   margin-top: var(--space-2);
@@ -160,6 +160,10 @@
   padding: var(--space-2) !important;
   box-sizing: border-box;
   box-shadow: 0 10px 28px rgb(0 0 0 / 18%);
+}
+
+.header-search[data-dismissed] #search .pagefind-ui__drawer {
+  display: none !important;
 }
 
 .header-search #search .pagefind-ui__results-area {
@@ -319,37 +323,47 @@
 }
 
 @media (width <= 48rem) {
+  .header-search #search {
+    min-width: 0;
+  }
+
   .header-search #search .pagefind-ui__search-input {
     height: var(--space-10);
     min-height: var(--space-10);
+    padding-right: var(--space-12);
+    font-size: var(--text-base);
   }
 
-  .header-search:not(:focus-within) #search .pagefind-ui__form::before {
+  .header-search:is(:not(:focus-within), [data-dismissed]) #search .pagefind-ui__form::before {
     left: 50%;
     transform: translate(-50%, -50%);
   }
 
-  .header-search:not(:focus-within) #search .pagefind-ui__search-input {
+  .header-search:is(:not(:focus-within), [data-dismissed]) #search .pagefind-ui__search-input {
     padding: 0;
-    color: transparent;
+    color: transparent !important;
     caret-color: transparent;
   }
 
-  .header-search:not(:focus-within) #search .pagefind-ui__search-input::placeholder {
+  .header-search:is(:not(:focus-within), [data-dismissed]) #search .pagefind-ui__search-input::placeholder {
     color: transparent;
   }
 
-  .header-search:not(:focus-within) #search .pagefind-ui__search-clear {
+  .header-search:is(:not(:focus-within), [data-dismissed]) #search .pagefind-ui__search-clear {
     display: none;
   }
 
-  .header-search:focus-within {
-    inline-size: auto;
+  .header-search:focus-within:not([data-dismissed]) #search .pagefind-ui__search-input {
+    background: var(--bg-elevated) !important;
   }
 
-  .header-search:focus-within #search .pagefind-ui__search-input {
-    width: 100%;
-    color: var(--text-default);
-    caret-color: auto;
+  /* The drawer spans the full row, including the Close button. */
+  .header-search #search .pagefind-ui__drawer:not(.pagefind-ui__hidden) {
+    left: auto !important;
+    width: 100cqi !important;
+  }
+
+  .header-search #search:not(:focus-within) .pagefind-ui__drawer {
+    display: none !important;
   }
 }

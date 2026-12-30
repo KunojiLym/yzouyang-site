@@ -1,20 +1,12 @@
 import { test, expect } from "@playwright/test";
 
-// Visual regression baseline. Screenshots are compared against committed
-// PNGs in this file's __snapshots__ directory (Playwright's default
-// location); a diff beyond the default threshold fails the build.
+// CI compares Linux Chromium screenshots in visual.spec.mjs-snapshots.
+// To refresh them on Linux, match the date used by the CI test build.
 //
-// IMPORTANT — one-time setup required before this gate is active:
-// baseline images are NOT included yet. On a machine with the Playwright
-// browsers installed, run once against a known-good build:
+//   SITE_BASE_PATH="" SITE_BUILD_DATE=2026-12-30 uv run python scripts/build.py
+//   npm run test:visual -- --update-snapshots
 //
-//   python scripts/build.py
-//   npx playwright test tests/e2e/visual.spec.mjs --update-snapshots
-//
-// then commit the generated __snapshots__ directory. Until that's done,
-// this spec will fail every run (no baseline to compare against) — keep it
-// out of the required CI gate (see .github/workflows/ci.yml comment) until
-// baselines exist, then move it into the required path.
+// Review the desktop and mobile diffs before committing any changed PNGs.
 const ROUTES = ["/", "/systems/", "/notes/", "/credentials/"];
 
 function slugFor(route) {

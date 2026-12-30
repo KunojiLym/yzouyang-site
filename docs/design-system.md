@@ -2,7 +2,13 @@
 
 Visual contract for yzouyang-site. Implementation: [`src/styles/`](../src/styles/) (assembled to `dist/styles.css`). Builder / IA / embeds: [site-builder.md](site-builder.md).
 
-**Permanent article pages:** `/notes/note-*/` reuses the existing Notes shell, reading panel, byline, contents drawer, and `library-strip`. The essay opens directly, including on narrow screens; “All notes” returns to the library. Catalogue panels keep an “Open article” link. Saved `/notes/#NOTE-*` links still open the library panel. No design tokens, CSS values, or Figma snapshot values change for this routing.
+**Permanent article pages** reuse the Notes shell, byline and contents drawer. “All notes” opens the catalogue at `/notes/#browse-NOTE-*`, highlights the originating essay and focuses its title. Selecting a title there opens its permanent article. Saved `/notes/#NOTE-*` links still open the library panel, where “Permalink” leads to the permanent URL.
+
+**Case navigation** uses one case for each featured Systems bookmark and its matching catalogue entry. Back to index focuses the row and keeps desktop details visible. Phones have a single return button.
+
+**Short screens** reserve the space below the header for the reader at heights up to 40rem. Related links and the footer follow in document flow. The article retains its own scroll position for section links.
+
+**Compact search** takes over the header up to 48rem wide. Clear empties the field and keeps focus. Close and Escape restore the compact header. The results surface is opaque in both themes.
 
 ## Source of truth
 
