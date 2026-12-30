@@ -261,6 +261,12 @@ LIBRARY_HASH_BOOT_SCRIPT = """<script>
     }
     return null;
   }
+  if (hash.startsWith("browse-") && document.getElementById(hash)?.matches(".library-index-trigger")) {
+    split.classList.add("is-browsing");
+    root.setAttribute("data-library-boot", "overview");
+    root.removeAttribute("data-library-hash");
+    return;
+  }
   var target = hash ? findPanel(hash) : null;
   if (!target && hash) target = findLegacy(hash);
   if (!target && (wide || document.querySelector('[data-standalone-article="true"]'))) {
@@ -818,11 +824,17 @@ def library_index_html(
                     if meta
                     else ""
                 )
+                if node.get("browse"):
+                    trigger = f'a href="#{esc(panel_id)}" id="browse-{esc(panel_id)}"'
+                    tag = "a"
+                else:
+                    trigger = 'button type="button"'
+                    tag = "button"
                 lines.append(
                     f'            <li>\n'
-                    f'              <button type="button" class="library-index-trigger" data-panel-id="{esc(panel_id)}">\n'
+                    f'              <{trigger} class="library-index-trigger" data-panel-id="{esc(panel_id)}">\n'
                     f'                <span class="library-index-text">{esc(text)}</span>{meta_html}\n'
-                    f"              </button>\n"
+                    f"              </{tag}>\n"
                     "            </li>"
                 )
         lines.append("          </ul>")
@@ -2896,6 +2908,7 @@ def _systems_explorer_html(site: dict) -> str:
 def _header_search_html() -> str:
     return (
         '      <div class="header-search page-search">\n'
+        '        <button type="button" class="header-search-close" aria-label="Close search">Close</button>\n'
         '        <label class="page-search-label" for="pagefind-search-input">'
         "Search catalogue</label>\n"
         '        <div id="search"></div>\n'
@@ -3520,11 +3533,11 @@ def _enterprise_case_html(
     )
 
 
-def _map_record_panels_library_html(site: dict) -> str:
+def _map_record_panels_library_html(site: dict, *, included: set[str]) -> str:
     domains = [d for d in (site.get("system_map") or []) if isinstance(d, dict)]
     lookup = _map_record_lookup(site)
     referenced: list[str] = []
-    seen: set[str] = set()
+    seen = set(included)
     for domain in domains[:6]:
         for record_id in domain.get("related") or []:
             rid = str(record_id).strip()
@@ -3608,6 +3621,12 @@ def build_portfolio(site: dict, export: dict) -> str:
     ]
     used_overlay_ids: set[str] = set()
     label_overrides = lookup_site(site, "systems_labels", {})
+    featured = {
+        row["id"]: row for row in (site.get("home_featured") or {}).get("systems", [])
+        if isinstance(row, dict) and row.get("id") and row.get("record_id")
+    }
+    selected = {row["record_id"]: row for row in site.get("home_selected", []) if row.get("record_id")}
+    included: set[str] = set()
     if export_items or ent_copy:
         etitle = str(
             label_overrides.get("enterprise_summaries")
@@ -3627,24 +3646,44 @@ def build_portfolio(site: dict, export: dict) -> str:
                 used_ids.add(item_id)
             if overlay_id:
                 used_overlay_ids.add(overlay_id)
-            if item_id:
-                used_overlay_ids.add(item_id)
-                ent_node["children"].append(
-                    {"id": item_id, "label": display_title, "children": []}
+            if not item_id:
+                return
+            used_overlay_ids.add(item_id)
+
+            # A featured bookmark and its catalogue slug share a single case.
+            record = featured.get(item_id, {})
+            record_id = record.get("record_id")
+            attrs = lead = trail = related = ""
+            kicker = '      <p class="section-kicker meta">Enterprise delivery</p>\n'
+            if record_id:
+                included.add(record_id)
+                display_title = " — ".join(filter(None, (record.get("employer"), record.get("title")))) or display_title
+                rid = esc(record_id)
+                attrs = f' data-record="{rid}" data-kind="sys"'
+                # Keep native and older search fragments off the article element.
+                lead = (
+                    f'            <noscript><span id="{rid}"></span></noscript>\n'
+                    f'            <div id="entry-{rid}">\n'
                 )
+                trail = "            </div>\n"
+                topics = " · ".join([record_id, "Enterprise delivery", *selected.get(record_id, {}).get("domains", [])])
+                kicker = (
+                    '      <button type="button" class="library-record-back" data-library-back>Back to index</button>\n'
+                    f'      <p class="record-domains" id="catalogue--{rid}">{esc(topics)}</p>\n'
+                )
+                highlight = str(record.get("highlight") or "").strip()
+                if highlight:
+                    kicker += f'      <p class="record-impact">{esc(highlight)}</p>\n'
+                related = _related_paths_html(site, record_id, "", site.get("system_map", []))
+            ent_node["children"].append({"id": item_id, "label": display_title, "children": []})
             case_html = _enterprise_case_html(
                 display_title, item_id, overlay, fallback, include_heading=False
             )
-            if item_id:
-                body = (
-                    '      <p class="section-kicker meta">Enterprise delivery</p>\n'
-                    '      <div class="proof-deck">\n'
-                    f"{case_html}\n"
-                    "      </div>"
-                )
-                append_library_panel(
-                    panels, item_id, display_title, body, level="h2", ssr_gate=ssr_gate
-                )
+            body = f'{kicker}      <div class="proof-deck">\n{case_html}\n      </div>{related}'
+            append_library_panel(
+                panels, item_id, esc(display_title), body, level="h2", ssr_gate=ssr_gate,
+                extra_attrs=attrs, header_lead=lead, header_trail=trail,
+            )
 
         for item in export_items:
             item_title = str(item.get("title") or "")
@@ -3773,7 +3812,7 @@ def build_portfolio(site: dict, export: dict) -> str:
         toc=toc,
         panels=panels,
         strip_html=_library_strip_html(site, active="systems"),
-        record_panels_html=_map_record_panels_library_html(site),
+        record_panels_html=_map_record_panels_library_html(site, included=included),
         route_lede=systems_lede,
     )
 
@@ -4136,15 +4175,13 @@ def _note_index_title(row: dict, *, series: str = "") -> str:
         rest = title[len(prefix) :].lstrip(" :–—-")
         if rest:
             title = rest
-    max_len = 72 if prefix else 56
-    if len(title) > max_len:
-        title = title[: max_len - 1].rstrip() + "…"
     return title or str(row.get("id") or "").strip()
 
 
 def _note_index_entry(row: dict, note_id: str, *, series: str = "") -> dict:
     return {
         "id": note_id,
+        "browse": True,
         "label": _note_index_title(row, series=series),
         "meta": _format_note_date(str(row.get("date") or "")),
         "children": [],
@@ -4247,15 +4284,11 @@ def _append_note_panel(
     )
     byline_html = _note_byline_html(row, note_id, read_mins=read_mins)
     if not standalone:
-        # The visible label and the title have to be separate nodes, but the
-        # accessible name must be one string: "Open article: {title}". Putting
-        # the colon in an absolutely positioned .visually-hidden span makes
-        # browsers compute "Open article : {title}" instead.
-        article_name = esc(f"Open article: {title}")
+        article_name = esc(f"Permalink to {title}")
         byline_html += (
-            f'<p class="links"><a href="{esc(_note_href(site, note_id))}">'
+            f'<p class="links"><a class="article-permalink" href="{esc(_note_href(site, note_id))}">'
             f'<span class="visually-hidden">{article_name}</span>'
-            f'<span aria-hidden="true">Open article</span></a></p>\n'
+            f'<span aria-hidden="true">Permalink</span></a></p>\n'
         )
     append_library_panel(
         panels,
@@ -4276,10 +4309,11 @@ def build_article(site: dict, row: dict, note_id: str) -> str:
     panels: list[str] = []
     _append_note_panel(site, row=row, note_id=note_id, panels=panels,
                        ssr_gate=[True], standalone=True)
-    back = f'<p class="links"><a href="{esc(with_base(site, "/notes/"))}">All notes</a></p>'
+    browse = with_base(site, f"/notes/#browse-{note_id}")
+    back = f'<p class="links"><a href="{esc(browse)}">All notes</a></p>'
     body = library_shell(
         site=site, title=str(row["title"]), overview_html="",
-        toc=[_note_index_entry(row, note_id)], panels=panels,
+        toc=[{**_note_index_entry(row, note_id), "browse": False}], panels=panels,
         strip_html=f'<footer class="library-strip">{back}</footer>',
         index_footer_html=back, index_default="collapsed",
     )

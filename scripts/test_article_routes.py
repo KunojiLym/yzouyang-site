@@ -71,7 +71,7 @@ class ArticleTests(unittest.TestCase):
                 self.assertEqual(meta(page, "robots"), "noindex, nofollow" if uat else ("noindex, follow" if preview else ""))
                 self.assertIn('data-standalone-article="true"', page)
                 self.assertNotIn('data-panel-id="NOTE-2026-001" hidden', page)
-                self.assertIn('href="' + site["base_path"] + '/notes/">All notes', page)
+                self.assertEqual(page.count('href="' + site["base_path"] + '/notes/#browse-NOTE-2026-001">All notes'), 2)
 
     def test_article_schema_escapes_script_end_and_uses_own_url(self):
         site = {"public_origin": "https://example.org", "person": {"full_name": "Author"}}

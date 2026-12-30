@@ -82,6 +82,10 @@ html.library-deck-root {
   margin: 0;
 }
 
+.header-search-close {
+  display: none;
+}
+
 @media (width <= 900px) {
   .header-search {
     order: 3;
@@ -422,6 +426,16 @@ html[data-reading-size="xlarge"] .header-actions {
 }
 
 /* One-row header below 48rem: icon search + icon theme; reading size lives in Menu. */
+@media (width <= 23rem) {
+  html:is([data-reading-size="large"], [data-reading-size="xlarge"]) .brand {
+    font-size: var(--text-sm);
+  }
+
+  html:is([data-reading-size="large"], [data-reading-size="xlarge"]) .site-header {
+    padding-inline: var(--space-3);
+  }
+}
+
 @media (width <= 48rem) {
   .site-header {
     flex-wrap: nowrap;
@@ -523,14 +537,36 @@ html[data-reading-size="xlarge"] .header-actions {
     max-width: var(--space-10);
   }
 
-  .header-search:focus-within {
-    position: absolute;
-    inset-inline: var(--gutter);
-    inset-block-start: var(--space-3);
-    inline-size: auto;
-    width: auto;
+  /* Replace the compact header row while editing. Keep the same input as
+     the keyboard-accessible trigger when the query is dismissed. */
+  .site-header:has(.header-search:focus-within:not([data-dismissed])) .brand,
+  .header-actions:has(.header-search:focus-within:not([data-dismissed])) > :not(.header-search) {
+    display: none;
+  }
+
+  .header-actions:has(.header-search:focus-within:not([data-dismissed])),
+  .header-search:focus-within:not([data-dismissed]) {
+    flex: 1 1 auto;
+    min-width: 0;
     max-width: none;
-    flex-basis: auto;
-    z-index: 80;
+  }
+
+  .header-search:focus-within:not([data-dismissed]) {
+    container-type: inline-size;
+    gap: var(--space-2);
+    background: var(--bg-deep);
+  }
+
+  .header-search:focus-within:not([data-dismissed]) .header-search-close {
+    display: block;
+    height: var(--space-10);
+    padding: 0 var(--space-2);
+    font: inherit;
+    font-size: var(--text-sm);
+    color: var(--text-default);
+    background: var(--bg-panel);
+    border: 1px solid var(--line-soft);
+    border-radius: var(--radius-md);
+    cursor: pointer;
   }
 }

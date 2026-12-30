@@ -388,6 +388,8 @@ body:has(main.library-route) {
 }
 
 .library-index-trigger {
+  text-decoration: none;
+  box-sizing: border-box;
   display: block;
   width: 100%;
   margin: 0;
@@ -1400,8 +1402,8 @@ html:not(.js) main.library-route[data-library-route="notes"] .library-split[data
   }
 }
 
-/* Narrow desktop / tablet: stack index above pane — vertical fold */
-@media (width <= 64rem) and (width > 48rem) {
+/* Only stack the tablet index when there is room for both rows. */
+@media (width <= 64rem) and (width > 48rem) and (height > 40rem) {
   html.js .library-split.is-booting .library-index-header,
   html.js .library-split.is-booting .library-index-controls {
     min-height: var(--library-index-control-size);
@@ -1528,6 +1530,10 @@ html:not(.js) main.library-route[data-library-route="notes"] .library-split[data
     display: none;
   }
 
+  html.js .library-split:not(.is-detail-open) .library-pane {
+    display: none;
+  }
+
   .library-split.is-detail-open .library-pane {
     height: 100%;
   }
@@ -1572,5 +1578,121 @@ html:not(.js) main.library-route[data-library-route="notes"] .library-split[data
     display: flex !important;
     visibility: hidden;
     pointer-events: none;
+  }
+}
+
+/* A return from a permanent article opens just the catalogue, independent
+   of the reader's saved drawer preference. */
+html.js .library-split.is-browsing {
+  display: flex;
+}
+
+html.js .library-split.is-browsing .library-index {
+  width: 100%;
+  border: none;
+}
+
+html.js .library-split.is-browsing .library-index-drawer {
+  max-width: var(--max);
+  margin-inline: auto;
+}
+
+html.js .library-split.is-browsing .library-index-trigger {
+  scroll-margin-block-start: var(--header-offset);
+}
+
+html.js .library-split.is-browsing .library-index-trigger[aria-current] {
+  background: var(--accent-soft);
+  border-inline-start-color: var(--accent-text);
+}
+
+@media (width > 48rem) {
+  html.js .library-split.is-browsing .library-index-trigger {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--space-4);
+  }
+
+  html.js .library-split.is-browsing .library-index-meta {
+    flex: none;
+    margin-top: 0;
+  }
+}
+
+.library-panel[data-kind="sys"] .record-impact {
+  margin-block: 0 var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  background: var(--accent-soft);
+  border: 0;
+  border-inline-start: 2px solid var(--accent-text);
+  color: var(--text-strong);
+  font-weight: 600;
+}
+
+html.js .library-split.is-browsing :is(.library-pane, .library-index-controls),
+.library-panel[data-kind="sys"]:not(.is-record-link) .library-record-back {
+  display: none;
+}
+
+@media (width <= 48rem) {
+  .library-record-back,
+  .library-pane:has(.library-panel.is-active[data-kind="sys"]) .library-reading-context {
+    display: none;
+  }
+}
+
+/* Short screens: keep the article scrollport used by section links and
+   rotation. The strip and footer follow it in normal document scroll. */
+@media (height <= 40rem) {
+  html.js body:has(main.library-route) {
+    overflow: visible;
+  }
+
+  html.js main.page.library-route {
+    /* Measure the remaining flex space after the actual header, including
+       any wrapping at larger text sizes. */
+    container-type: size;
+    overflow: visible;
+  }
+
+  html.js .library-shell {
+    height: auto;
+    padding-block-start: var(--space-1);
+  }
+
+  html.js .library-split {
+    flex: none;
+    height: max(12rem, calc(100cqh - var(--space-1)));
+
+    /* Fragment navigation must scroll the article, never its outer grid. */
+    overflow: clip;
+  }
+
+  html.js .library-pane-toolbar {
+    padding: var(--space-1) var(--space-2) 0;
+  }
+
+  html.js .library-reading-context {
+    padding: var(--space-1) var(--space-2);
+  }
+
+  /* Multiple pinned tiers can otherwise hide the entire list of links. */
+  html.js .library-index-group-label {
+    position: static;
+  }
+}
+
+@media (width <= 23rem) and (height <= 40rem) {
+  html:is([data-reading-size="large"], [data-reading-size="xlarge"]) .library-pane-toolbar button {
+    font-size: var(--text-xs);
+    padding-inline: var(--space-1);
+    line-height: 1.25;
+  }
+}
+
+@media (height <= 20rem) {
+  html.js body:has(main.library-route) .site-header-wrap {
+    position: relative;
   }
 }
