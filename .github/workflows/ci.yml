@@ -144,13 +144,14 @@ jobs:
       # output without failing the build on every PR; flip continue-on-error
       # to false once __snapshots__ is committed.
       - name: Visual regression (non-blocking until baselines exist)
+        id: visual
         run: npm run test:visual
         env:
           CI: true
         continue-on-error: true
 
       - name: Upload Playwright report
-        if: failure()
+        if: failure() || steps.visual.outcome == 'failure'
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report

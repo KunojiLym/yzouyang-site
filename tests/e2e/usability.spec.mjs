@@ -560,6 +560,15 @@ test.describe("library shell", () => {
       await page.goto(`/notes/?width=${width}&size=${size}` + target);
       if (size === "xlarge") await expect(page.locator("html")).toHaveAttribute("data-reading-size", size);
       const label = `${width}×${height} ${size}`;
+      if (width === 320) {
+        // A section jump can scroll the header vertically on short screens.
+        const brand = await page.locator(".site-header .brand").boundingBox();
+        const search = await page.locator(".header-search").boundingBox();
+        const button = await page.locator(".nav-menu > summary").boundingBox();
+        expect(brand.x + brand.width, label).toBeLessThanOrEqual(search.x);
+        expect(button.x + button.width, label).toBeLessThanOrEqual(width);
+        expect(Math.abs(button.y - search.y), label).toBeLessThan(2);
+      }
       await expect.poll(() => page.locator(target).evaluate(centerExposed), label).toBe(true);
       await expect.poll(() => page.locator(".library-split").evaluate(el => el.scrollTop), label).toBe(0);
       expect(await page.locator(".library-panels").evaluate(el => el.clientHeight), label).toBeGreaterThan(86);
