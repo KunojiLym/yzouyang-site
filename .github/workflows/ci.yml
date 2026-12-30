@@ -126,6 +126,8 @@ jobs:
       - name: Build root site for e2e
         env:
           SITE_BASE_PATH: ""
+          # Keep weekly highlights and the footer year stable across visual runs.
+          SITE_BUILD_DATE: "2026-12-30"
         run: uv run python scripts/build.py
 
       - name: Playwright e2e
@@ -138,20 +140,13 @@ jobs:
         env:
           CI: true
 
-      # Visual regression baselines are not committed yet (see
-      # tests/e2e/visual.spec.mjs header comment for the one-time generation
-      # steps). Run it non-blocking in the meantime so it's visible in CI
-      # output without failing the build on every PR; flip continue-on-error
-      # to false once __snapshots__ is committed.
-      - name: Visual regression (non-blocking until baselines exist)
-        id: visual
+      - name: Visual regression
         run: npm run test:visual
         env:
           CI: true
-        continue-on-error: true
 
       - name: Upload Playwright report
-        if: failure() || steps.visual.outcome == 'failure'
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: playwright-report

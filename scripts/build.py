@@ -47,6 +47,12 @@ def _env_flag(name: str) -> bool:
     return os.environ.get(name, "").strip().lower() in {"1", "true", "yes", "on"}
 
 
+def _build_date() -> date:
+    """Allow visual tests to reproduce calendar-dependent content."""
+    fixed = os.environ.get("SITE_BUILD_DATE")
+    return date.fromisoformat(fixed) if fixed else date.today()
+
+
 def _draft_preview_mode() -> bool:
     return bool(os.environ.get("PREVIEW_INCLUDE_DRAFTS"))
 
@@ -1202,7 +1208,7 @@ def _footer_meta_html(site: dict) -> str:
 
 def footer_html(site: dict, *, compact: bool = False, active: str = "") -> str:
     person = site["person"]
-    year = date.today().year
+    year = _build_date().year
     meta_html = _footer_meta_html(site)
     footer_links = _footer_links_html(site, active)
     footer_class = "library-page-footer library-card" if compact else "site-footer library-card"
@@ -2212,7 +2218,7 @@ def _short_title(title: str, *, max_len: int = 72) -> str:
 def _weekly_rotation_index(count: int, salt: str) -> int:
     if count <= 1:
         return 0
-    year, week, _ = date.today().isocalendar()
+    year, week, _ = _build_date().isocalendar()
     bucket = year * 100 + week
     offset = sum(ord(ch) for ch in salt)
     return (bucket + offset) % count
@@ -3839,7 +3845,7 @@ def _education_is_ongoing(row: dict, *, today: date | None = None) -> bool:
     parsed = _parse_year_month(end)
     if not parsed:
         return False
-    now = today or date.today()
+    now = today or _build_date()
     end_year, end_month = parsed
     return (end_year, end_month) >= (now.year, now.month)
 
